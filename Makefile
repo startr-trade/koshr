@@ -26,7 +26,7 @@ HEAVY :=
 endif
 endif
 
-.PHONY: help ci fmt lint deny cross test brand actionlint docs no-c
+.PHONY: help ci fmt lint deny cross test brand actionlint docs e2e no-c
 
 help: ## List the targets.
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -76,6 +76,17 @@ actionlint: ## Lint the workflow files.
 
 docs: ## Build the user guide (mdBook).
 	mdbook build docs/guide
+
+# The pre-receive hook under a real Forgejo container. Needs docker and the musl target; not part
+# of `make ci`. It builds under the compile lock, then runs the container under the docker lock.
+E2E_TARGET := x86_64-unknown-linux-musl
+E2E_BIN = $(abspath $(or $(CARGO_TARGET_DIR),target))/$(E2E_TARGET)/debug/koshr
+HEAVY_DOCKER ?= $(if $(HEAVY),heavy docker)
+
+e2e: ## The verify hook under a Forgejo container (docker and the musl target; not part of ci).
+	$(HEAVY) cargo build --locked -p koshr $(FEATURES) --target $(E2E_TARGET) -j$(CARGO_JOBS)
+	$(HEAVY) cargo test --locked -p koshr $(FEATURES) --test hook --no-run -j$(CARGO_JOBS)
+	KOSHR_E2E_BIN=$(E2E_BIN) $(HEAVY_DOCKER) cargo test --locked -p koshr $(FEATURES) --test hook -- --ignored --exact hook_runs_under_forgejo
 
 # The no-C proof only changes when dependencies or the toolchain do, so `make ci` runs it only
 # when this branch changes those files against BASE (CI also runs it nightly).
