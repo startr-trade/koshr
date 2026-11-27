@@ -7,11 +7,14 @@
 pub mod object;
 pub mod policy;
 pub mod resolver;
+pub mod sshsig;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod verdict;
+pub mod verifier;
 
 pub use object::{ObjectKind, ParseError, RawSignature, SignedObject, split};
 pub use policy::{Policy, PolicyError};
 pub use resolver::{ResolveError, Resolved, Resolver};
 pub use verdict::{Accepted, Reason, Refusal, Verdict};
+pub use verifier::Verifier;

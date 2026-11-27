@@ -16,7 +16,14 @@ testing = ["dep:serde_json"]
 [dependencies]
 serde.workspace = true
 serde_json = { workspace = true, optional = true }
+sha2.workspace = true
+ssh-key.workspace = true
 toml.workspace = true
+
+[dev-dependencies]
+# The tracked tests use the test doubles, so a workspace build or test without
+# `--features testing` still compiles and runs them.
+koshr-verify = { path = ".", features = ["testing"] }
 
 [lints]
 workspace = true

@@ -45,7 +45,7 @@ impl Resolver for MapResolver {
     }
 }
 
-/// Reads a JSON object `{ "<fingerprint>": {"ok": Resolved} | {"err": "not_found"|"unreachable"|"stale_mirror"} }`.
+/// Reads a JSON object `{ "<fingerprint>": {"ok": Resolved} | {"err": "not_found"|"unreachable"|"stale_mirror"|"server_key_not_pinned"} }`.
 pub struct FileResolver;
 
 #[derive(Deserialize)]
@@ -61,6 +61,7 @@ enum ErrFile {
     NotFound,
     Unreachable,
     StaleMirror,
+    ServerKeyNotPinned,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +110,9 @@ impl FileResolver {
                 Entry::Err(ErrFile::StaleMirror) => Err(ResolveError::StaleMirror {
                     upstream: path.display().to_string(),
                     synced: CHECKED_AT.to_owned(),
+                }),
+                Entry::Err(ErrFile::ServerKeyNotPinned) => Err(ResolveError::ServerKeyNotPinned {
+                    detail: format!("{} says server_key_not_pinned", path.display()),
                 }),
             };
             map = map.with(&fp, r);

@@ -40,4 +40,8 @@ pub enum ResolveError {
         upstream: String,
         synced: String,
     },
+    /// The server's TLS key matches none of the configured pins.
+    ServerKeyNotPinned {
+        detail: String,
+    },
 }

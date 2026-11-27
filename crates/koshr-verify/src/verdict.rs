@@ -56,6 +56,7 @@ pub enum Reason {
         upstream: String,
         synced: String,
     },
+    ServerKeyNotPinned(String),
 }
 
 /// Sigillr's snake_case words, read as words.
@@ -106,6 +107,10 @@ impl std::fmt::Display for Reason {
             Reason::StaleMirror { upstream, synced } => write!(
                 f,
                 "the registry mirror of {upstream} was last synced at {synced}, too long ago to trust"
+            ),
+            Reason::ServerKeyNotPinned(detail) => write!(
+                f,
+                "the identity registry server's key is not one of the pinned keys: {detail}"
             ),
         }
     }
