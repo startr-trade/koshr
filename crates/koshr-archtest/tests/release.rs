@@ -234,3 +234,14 @@ fn release_notes_path_matches_kanbanr() {
         "a manual-run step must check docs/guide/releases/v${{version}}.md exists"
     );
 }
+
+/// FTR-003: the release build never enables the `test-resolver` feature, whose resolver reads
+/// identity bindings from a file and would let a release accept whatever that file says.
+#[test]
+fn release_build_has_no_test_resolver() {
+    let text = read(".github/workflows/release.yml");
+    assert!(
+        !text.contains("test-resolver"),
+        "release.yml must not name the test-resolver feature"
+    );
+}

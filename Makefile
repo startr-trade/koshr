@@ -15,6 +15,8 @@ SHELL := /bin/bash
 NPROC := $(shell nproc 2>/dev/null || echo 4)
 CARGO_JOBS ?= $(shell n=$$(( $(NPROC) - 2 )); [ $$n -ge 1 ] || n=1; echo $$n)
 TARGETS := x86_64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin
+# Lint and tests build the file-backed test resolver; the release build never does.
+FEATURES := --features koshr/test-resolver
 
 ifeq ($(origin HEAVY),undefined)
 ifeq ($(CI),)
@@ -45,7 +47,7 @@ fmt: ## cargo fmt --check.
 	cargo fmt --all -- --check
 
 lint: ## cargo clippy over the workspace, warnings denied.
-	$(HEAVY) cargo clippy --workspace --all-targets --locked -j$(CARGO_JOBS) -- -D warnings
+	$(HEAVY) cargo clippy --workspace --all-targets --locked $(FEATURES) -j$(CARGO_JOBS) -- -D warnings
 
 deny: ## cargo-deny: advisories, licences, bans and sources (needs the advisory database).
 	cargo deny --locked check advisories licenses bans sources
@@ -53,17 +55,17 @@ deny: ## cargo-deny: advisories, licences, bans and sources (needs the advisory 
 cross: ## Clippy over every test for Windows and macOS (compiles, does not link or run).
 	@for t in $(TARGETS); do \
 		echo "== $$t"; \
-		$(HEAVY) cargo clippy --workspace --all-targets --locked -j$(CARGO_JOBS) --target $$t -- -D warnings || exit 1; \
+		$(HEAVY) cargo clippy --workspace --all-targets --locked $(FEATURES) -j$(CARGO_JOBS) --target $$t -- -D warnings || exit 1; \
 	done
 
 NEXTEST := $(shell cargo nextest --version >/dev/null 2>&1 && echo yes)
 
 test: ## Workspace tests (cargo-nextest and doctests when nextest is installed).
 ifeq ($(NEXTEST),yes)
-	$(HEAVY) cargo nextest run --workspace --locked --build-jobs $(CARGO_JOBS) --no-fail-fast
-	$(HEAVY) cargo test --workspace --doc --locked -j$(CARGO_JOBS)
+	$(HEAVY) cargo nextest run --workspace --locked $(FEATURES) --build-jobs $(CARGO_JOBS) --no-fail-fast
+	$(HEAVY) cargo test --workspace --doc --locked $(FEATURES) -j$(CARGO_JOBS)
 else
-	$(HEAVY) cargo test --workspace --locked -j$(CARGO_JOBS) --no-fail-fast
+	$(HEAVY) cargo test --workspace --locked $(FEATURES) -j$(CARGO_JOBS) --no-fail-fast
 endif
 
 brand: ## Brand asset checks (pytest over tests/brand; needs pytest and cairosvg).
