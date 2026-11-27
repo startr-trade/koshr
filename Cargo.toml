@@ -15,3 +15,8 @@ unsafe_code = "forbid"
 
 [workspace.dependencies]
 toml = "0.9"
+serde = { version = "1.0.229", features = ["derive"] }
+pgp = { version = "0.21.1", default-features = false }
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+ssh-key = { version = "0.6.7", default-features = false, features = ["ed25519", "p256", "p384", "p521", "rsa", "std"] }

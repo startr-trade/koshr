@@ -1,0 +1,13 @@
+tree 18f52f29415a8f06cee3e927cf0035d503d3a5e9
+parent 505155d75932c280408845ac5c534f867217574b
+parent e37acd8e268c30217b2f3976bb81c902272eb602
+author Fixture Author <author@example.invalid> 1767225600 +0000
+committer Fixture Author <author@example.invalid> 1767225600 +0000
+gpgsig -----BEGIN SSH SIGNATURE-----
+ U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgfWnTKQEykY/Rg9QckTCYsa+Id1
+ g/s1ydGex9vTmHUwwAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5
+ AAAAQIBclwBFETJ/c//minbCRtaV5XCRW+YYHUegBqTJ5rty+VRLXqNPMXgUkfl5Ont6Mz
+ PvLxeBTLcA/cgd7OEEUAg=
+ -----END SSH SIGNATURE-----
+
+ssh signed merge

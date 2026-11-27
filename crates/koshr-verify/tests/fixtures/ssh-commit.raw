@@ -1,0 +1,12 @@
+tree aad8d5cef3915ab78b3227abaaac99b62db9eb54
+parent e35a5be6bb3a02dc0e58c2681bd79241568fc628
+author Fixture Author <author@example.invalid> 1767225600 +0000
+committer Fixture Author <author@example.invalid> 1767225600 +0000
+gpgsig -----BEGIN SSH SIGNATURE-----
+ U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgE2Lu91DemLsC9JrZCpuaLzl+kV
+ ttg/zBbkiQkQ8HaKcAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5
+ AAAAQKDfpA/cbgSJyaxXn1orQCzIKeEIkqUSL56UU4HlFI4y24tMe9vAjfpEh9wQsBT6rl
+ ZuedLqXXGa2LSvBzLQFAM=
+ -----END SSH SIGNATURE-----
+
+ssh signed commit
