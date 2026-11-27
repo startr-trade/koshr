@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use koshr_verify::{ObjectKind, Policy, Verdict, Verifier};
 
@@ -138,13 +140,126 @@ fn run(git: &Git, verifier: &Verifier, a: &MergeArgs, err: &mut dyn Write) -> St
     }
 
     // 5. Otherwise rebase.
-    let _ = signers;
-    Err(refuse(match (number, &a.head) {
-        (Some(n), None) => format!(
-            "{into} has moved on; the author must rebase #{n}, or pass --head <branch> if you can push to its branch"
-        ),
-        _ => format!("{into} has moved on; the author must rebase {}", a.source),
-    }))
+    // a. The rebased commits go to the request's branch first, so it must be one koshr can push.
+    let label = number.map_or_else(|| a.source.clone(), |n| format!("#{n}"));
+    let head = match (&a.head, number) {
+        (Some(head), _) => head.clone(),
+        (None, None) => a.source.clone(),
+        (None, Some(n)) => {
+            return Err(refuse(format!(
+                "{into} has moved on; the author must rebase #{n}, or pass --head <branch> if you can push to its branch"
+            )));
+        }
+    };
+    let merges = git
+        .rev_list(&["--merges", &format!("{target}..{source}")])
+        .map_err(refuse)?;
+    if let Some(m) = merges.first() {
+        return Err(refuse(format!(
+            "{} is a merge commit and {into} has moved on; the author must rebase {label}",
+            short(m)
+        )));
+    }
+
+    // b. Replay each commit on the target in a temporary worktree, re-signed by the person.
+    let wt = Worktree::add(git, &target)?;
+    let mut rebased = Vec::with_capacity(incoming.len());
+    for c in &incoming {
+        if git
+            .run_in(wt.path(), &["cherry-pick", "--no-commit", c])
+            .is_err()
+        {
+            return Err(refuse(format!(
+                "{} does not apply on {into}; the author must rebase",
+                short(c)
+            )));
+        }
+        let trailer = format!("Rebased-From: {c} signed-by {}", signers[c]);
+        git.run_in(
+            wt.path(),
+            &["commit", "-q", "-S", "-C", c, "--trailer", &trailer],
+        )
+        .map_err(refuse)?;
+        let out = git
+            .run_in(wt.path(), &["rev-parse", "HEAD"])
+            .map_err(refuse)?;
+        rebased.push(String::from_utf8_lossy(&out).trim().to_owned());
+    }
+    drop(wt);
+    let tip = rebased.last().cloned().unwrap_or_else(|| target.clone());
+
+    // c. The result must verify under the same policy and ref before anything is pushed.
+    if verify_all(git, verifier, &rebased, &refname, policy.as_ref(), err)?.is_none() {
+        return Ok(1);
+    }
+    let n = rebased.len();
+    if a.dry_run {
+        let _ = writeln!(
+            err,
+            "koshr: would push {tip} to refs/heads/{head} and then to {refname} on {remote} (rebased, {n} {})",
+            plural(n)
+        );
+        return Ok(0);
+    }
+
+    // d. The request's branch first, only if it is still where it was fetched.
+    let lease = format!("--force-with-lease=refs/heads/{head}:{source}");
+    git.run(&[
+        "push",
+        "-q",
+        &lease,
+        remote,
+        &format!("{tip}:refs/heads/{head}"),
+    ])
+    .map_err(|e| refuse(format!("{e}; {into} is untouched")))?;
+
+    // e. Then the target, never forced.
+    git.run(&["push", "-q", remote, &format!("{tip}:{refname}")])
+        .map_err(|e| {
+            refuse(format!(
+                "{e}; {head} is already rebased: run koshr merge again (it may now be a fast-forward)"
+            ))
+        })?;
+    let _ = writeln!(
+        err,
+        "koshr: merged {n} {} into {into} at {tip} (rebased)",
+        plural(n)
+    );
+    Ok(0)
+}
+
+/// A temporary worktree on a detached head, removed when dropped (on every exit path).
+struct Worktree<'a> {
+    git: &'a Git,
+    path: PathBuf,
+}
+
+impl<'a> Worktree<'a> {
+    fn add(git: &'a Git, at: &str) -> Step<Self> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("koshr-merge-{}-{nanos}", std::process::id()));
+        let dir = path.to_string_lossy().into_owned();
+        let wt = Self { git, path };
+        git.run(&["worktree", "add", "-q", "--detach", &dir, at])
+            .map_err(refuse)?;
+        Ok(wt)
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for Worktree<'_> {
+    fn drop(&mut self) {
+        let dir = self.path.to_string_lossy().into_owned();
+        let _ = self.git.run(&["worktree", "remove", "--force", &dir]);
+        let _ = std::fs::remove_dir_all(&self.path);
+        let _ = self.git.run(&["worktree", "prune"]);
+    }
 }
 
 /// The branch `refs/remotes/<remote>/HEAD` points at.
