@@ -2,7 +2,13 @@
 
 [advisories]
 yanked = "deny"
-ignore = []
+# Each ignored advisory carries its reason. Both below are timing leaks in secret-key operations;
+# koshr only verifies signatures with public keys and never holds a secret key
+# (the person, 28 Nov 2026). Remove an entry when its fixed release is in Cargo.lock.
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "rsa timing leak on secret-key use; koshr verifies with public keys only" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint timing leak on secret values; koshr verifies with public keys only" },
+]
 
 [licenses]
 allow = [
