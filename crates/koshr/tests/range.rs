@@ -129,8 +129,8 @@ fn verify_range_reads_policy_from_base() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("--ref"));
 }
 
-/// R-5, first half: a merge commit signed by a key Sigillr does not know, on top of verified
-/// commits: the push range fails and names that commit only.
+/// R-5: a merge commit signed by a key Sigillr does not know, on top of verified commits: the
+/// push range fails and names that commit only; and the entrypoint passes a push's range.
 #[test]
 fn push_check_flags_server_made_merge_commit() {
     let mut sb = Sandbox::new("range-merge");
@@ -169,4 +169,129 @@ fn push_check_flags_server_made_merge_commit() {
     assert_eq!(lines.len(), 1, "stdout: {lines:?}");
     assert!(lines[0].starts_with(&format!("{merge} ")), "{lines:?}");
     assert!(lines[0].contains("bound to no identity"), "{lines:?}");
+
+    // Second half: the Action's entrypoint, with a push event's environment, checks
+    // `$BEFORE..$GITHUB_SHA` against `$GITHUB_REF`; a new branch's push checks what it adds
+    // beyond the default branch.
+    #[cfg(unix)]
+    {
+        let push = |before: &str| {
+            let (out, args) = run_entrypoint(
+                &sb,
+                &[
+                    ("GITHUB_EVENT_NAME", "push"),
+                    ("BEFORE", before),
+                    ("GITHUB_SHA", &merge),
+                    ("GITHUB_REF", "refs/heads/main"),
+                    ("DEFAULT_BRANCH", "main"),
+                ],
+            );
+            assert_eq!(out.status.code(), Some(0), "entrypoint: {out:?}");
+            args
+        };
+        assert_eq!(
+            push(&before),
+            format!("verify {before}..{merge} --ref refs/heads/main")
+        );
+        assert_eq!(
+            push(&"0".repeat(40)),
+            format!("verify origin/main..{merge} --ref refs/heads/main")
+        );
+    }
+}
+
+/// The repository's file `rel`, from this crate's manifest directory.
+#[cfg(unix)]
+fn repo_file(rel: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
+}
+
+/// Runs `action/entrypoint.sh` with only `env` (and PATH) set, a recording stand-in for `koshr`
+/// first on PATH. Returns its output and the arguments the stand-in was called with.
+#[cfg(unix)]
+fn run_entrypoint(sb: &Sandbox, env: &[(&str, &str)]) -> (Output, String) {
+    let bin = sb.path("standin-bin");
+    std::fs::create_dir_all(&bin).expect("make the stand-in's folder");
+    let record = sb.path("standin-args");
+    let _ = std::fs::remove_file(&record);
+    let standin = bin.join("koshr");
+    std::fs::write(
+        &standin,
+        format!("#!/bin/sh\necho \"$*\" > '{}'\n", record.display()),
+    )
+    .expect("write the stand-in");
+    common::make_executable(&standin);
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let out = Command::new("sh")
+        .arg(repo_file("action/entrypoint.sh"))
+        .env_clear()
+        .env("PATH", path)
+        .envs(env.iter().copied())
+        .output()
+        .expect("sh runs the entrypoint");
+    let args = std::fs::read_to_string(&record)
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_default();
+    (out, args)
+}
+
+/// R-2: `entrypoint.sh` with a pull request's environment calls
+/// `koshr verify origin/main..<sha> --ref refs/heads/main`; any other event exits 2 naming it;
+/// and `action.yml` runs `install.sh` (which checks the checksum) before `entrypoint.sh`.
+#[cfg(unix)]
+#[test]
+fn action_entrypoint_checks_range() {
+    let sb = Sandbox::new("entrypoint");
+    let sha = "1234567890abcdef1234567890abcdef12345678";
+    let (out, args) = run_entrypoint(
+        &sb,
+        &[
+            ("GITHUB_EVENT_NAME", "pull_request"),
+            ("GITHUB_BASE_REF", "main"),
+            ("PR_HEAD_SHA", sha),
+            ("GITHUB_SHA", "ffffffffffffffffffffffffffffffffffffffff"),
+            ("GITHUB_REF", "refs/pull/7/merge"),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "entrypoint: {out:?}");
+    assert_eq!(
+        args,
+        format!("verify origin/main..{sha} --ref refs/heads/main")
+    );
+
+    let (out, args) = run_entrypoint(&sb, &[("GITHUB_EVENT_NAME", "schedule")]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("schedule"));
+    assert!(args.is_empty(), "koshr ran on an unsupported event: {args}");
+
+    let action = std::fs::read_to_string(repo_file("action.yml")).expect("read action.yml");
+    assert!(
+        action.contains("using: composite"),
+        "action.yml is a composite action"
+    );
+    let install = action
+        .find("action/install.sh")
+        .expect("action.yml runs install.sh");
+    let entry = action
+        .find("action/entrypoint.sh")
+        .expect("action.yml runs entrypoint.sh");
+    assert!(install < entry, "install.sh must run before entrypoint.sh");
+
+    let script = std::fs::read_to_string(repo_file("action/install.sh")).expect("read install.sh");
+    let check = script
+        .find("checksum mismatch")
+        .expect("install.sh checks the checksum");
+    let run = script
+        .find("cp \"$tmp/$name/koshr\"")
+        .expect("install.sh installs koshr");
+    assert!(
+        check < run,
+        "the checksum is checked before the binary is installed"
+    );
 }

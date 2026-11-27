@@ -1,0 +1,39 @@
+name: koshr verify
+description: >-
+  Verifies that every commit of a pull request or a push is signed by a key bound to an identity
+  in Sigillr. Check out with fetch-depth 0 before this step.
+branding:
+  icon: check-circle
+  color: orange
+
+inputs:
+  sigillr-url:
+    description: The Sigillr instance's address.
+    required: true
+  mirror-url:
+    description: A Sigillr mirror to read from.
+    required: false
+    default: ""
+  version:
+    description: The koshr release to install, e.g. 0.2.0 (default, the release this action's ref names).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: install koshr
+      shell: bash
+      env:
+        KOSHR_VERSION: ${{ inputs.version || github.action_ref }}
+        KOSHR_INSTALL_DIR: ${{ runner.temp }}/koshr/bin
+      run: sh "$GITHUB_ACTION_PATH/action/install.sh"
+    - name: koshr verify
+      shell: bash
+      env:
+        KOSHR_SIGILLR_URL: ${{ inputs.sigillr-url }}
+        KOSHR_SIGILLR_MIRROR: ${{ inputs.mirror-url }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        BEFORE: ${{ github.event.before }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: sh "$GITHUB_ACTION_PATH/action/entrypoint.sh"
