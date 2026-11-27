@@ -1,0 +1,13 @@
+tree ce5ea625410bf43a1498be8866de81cfffcd30f6
+parent 8c1a2b31d40fe0e11a4bb449b6417b4781de1a04
+author Fixture Author <author@example.invalid> 1767225600 +0000
+committer Fixture Author <author@example.invalid> 1767225600 +0000
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ iHUEABYKAB0WIQSYQFWqLSKqjay7hYDKMUGJsF4ETQUCawnZEwAKCRDKMUGJsF4E
+ TbyLAP44GO1kX3eHlu6Fn79CZf/lO4GAe7lAmUszobX19SA6/AD+K/yV31VKF7F0
+ ebgvvQ9yVnvtsut5t0xEm5JCmGa7WA8=
+ =Y+7l
+ -----END PGP SIGNATURE-----
+
+gpg signed commit
