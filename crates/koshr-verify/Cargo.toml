@@ -14,6 +14,7 @@ publish = false
 testing = ["dep:serde_json"]
 
 [dependencies]
+pgp.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, optional = true }
 sha2.workspace = true

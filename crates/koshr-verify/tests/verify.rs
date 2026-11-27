@@ -11,6 +11,42 @@ const SSH_MERGE: &[u8] = include_bytes!("fixtures/ssh-merge.raw");
 const UNSIGNED: &[u8] = include_bytes!("fixtures/unsigned-commit.raw");
 const SSH_FP: &str = include_str!("fixtures/ssh-key.fp");
 const SSH_FP2: &str = include_str!("fixtures/ssh-key2.fp");
+const GPG_COMMIT: &[u8] = include_bytes!("fixtures/gpg-commit.raw");
+const GPG_FP: &str = include_str!("fixtures/gpg-key.fp");
+const GPG_KEY: &str = include_str!("fixtures/gpg-key.asc");
+
+fn gpg_fp() -> &'static str {
+    GPG_FP.trim()
+}
+
+/// The fixture key as Sigillr publishes it: user IDs stripped, armored.
+fn stripped_gpg_key() -> String {
+    use pgp::composed::{Deserializable, SignedPublicKey};
+    let (mut key, _) = SignedPublicKey::from_string(GPG_KEY).expect("fixture key parses");
+    assert!(!key.details.users.is_empty(), "fixture key has a user ID");
+    key.details.users.clear();
+    key.details.user_attributes.clear();
+    key.to_armored_string(Default::default())
+        .expect("key armors")
+}
+
+/// The same key as bare base64: the armor's body without its headers, footer or checksum.
+fn bare_base64(armored: &str) -> String {
+    armored
+        .lines()
+        .filter(|l| {
+            !l.is_empty() && !l.starts_with("-----") && !l.starts_with('=') && !l.contains(": ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn gpg_bound(public_key: Option<String>) -> Resolved {
+    Resolved {
+        public_key,
+        ..bound("carol")
+    }
+}
 
 const OID: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -67,6 +103,41 @@ fn ssh_signed_commit_by_bound_key_accepted() {
     }
 }
 
+/// R-2: a GPG-signed commit by a bound key, with the registry's stripped key, is accepted;
+/// with no key material it is refused.
+#[test]
+fn gpg_signed_commit_by_bound_key_accepted() {
+    let armored = stripped_gpg_key();
+    for key in [armored.clone(), bare_base64(&armored)] {
+        let (v, _) = verifier(MapResolver::new().with(gpg_fp(), Ok(gpg_bound(Some(key)))));
+        match commit(&v, GPG_COMMIT) {
+            Verdict::Accepted(a) => {
+                assert_eq!(a.user_id, "carol");
+                assert_eq!(a.fingerprint, gpg_fp());
+                assert_eq!(a.registry_commit, "test");
+                assert_eq!(a.checked_at, CHECKED_AT);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    let (v, _) = verifier(MapResolver::new().with(gpg_fp(), Ok(gpg_bound(None))));
+    assert_eq!(
+        reason(commit(&v, GPG_COMMIT)),
+        Reason::KeyMaterialMissing {
+            fingerprint: gpg_fp().to_owned()
+        }
+    );
+
+    let (v, _) = verifier(MapResolver::new());
+    assert_eq!(
+        reason(commit(&v, GPG_COMMIT)),
+        Reason::UnknownKey {
+            fingerprint: gpg_fp().to_owned()
+        }
+    );
+}
+
 /// R-3: an unsigned commit is refused.
 #[test]
 fn unsigned_commit_refused() {
@@ -99,6 +170,14 @@ fn tampered_commit_refused() {
         assert!(matches!(got, Reason::BadSignature(_)), "{kind:?}: {got:?}");
     }
     assert_eq!(r.calls(), 0, "no lookup before the signature verifies");
+
+    // OpenPGP: the key comes from the registry, so the lookup precedes the check.
+    let (v, _) =
+        verifier(MapResolver::new().with(gpg_fp(), Ok(gpg_bound(Some(stripped_gpg_key())))));
+    let bad = tamper(GPG_COMMIT);
+    assert_ne!(bad, GPG_COMMIT);
+    let got = reason(commit(&v, &bad));
+    assert!(matches!(got, Reason::BadSignature(_)), "{got:?}");
 }
 
 /// R-4: a key bound to no identity is refused.

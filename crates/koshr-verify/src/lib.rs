@@ -5,6 +5,7 @@
 //! callers hand it raw object bytes, and identities come through a [`Resolver`].
 
 pub mod object;
+pub mod openpgp;
 pub mod policy;
 pub mod resolver;
 pub mod sshsig;

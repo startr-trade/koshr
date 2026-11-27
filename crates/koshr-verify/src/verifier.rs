@@ -61,7 +61,17 @@ impl Verifier {
                 let resolved = self.resolve(&fingerprint)?;
                 (fingerprint, resolved)
             }
-            Some(RawSignature::OpenPgp(_)) => return Err(Reason::UnsupportedSignature("openpgp")),
+            Some(RawSignature::OpenPgp(armor)) => {
+                let (sig, fingerprint) =
+                    crate::openpgp::parse(armor).map_err(Reason::BadSignature)?;
+                let resolved = self.resolve(&fingerprint)?;
+                let Some(public_key) = resolved.public_key.as_deref() else {
+                    return Err(Reason::KeyMaterialMissing { fingerprint });
+                };
+                crate::openpgp::verify(&sig, &fingerprint, public_key, &object.payload)
+                    .map_err(Reason::BadSignature)?;
+                (fingerprint, resolved)
+            }
         };
         if !resolved.signing {
             return Err(Reason::NotASigningKey { fingerprint });
