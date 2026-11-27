@@ -1,5 +1,6 @@
 //! `koshr verify --pre-receive`: the hook that refuses a push carrying an object whose signature
-//! does not verify against an identity bound in Sigillr.
+//! does not verify against an identity bound in Sigillr; and `koshr verify <range>`, the same
+//! check over a range of commits, run by a CI job.
 
 use std::io::{BufRead, Write};
 
@@ -133,4 +134,93 @@ fn check_ref(
         }
     }
     Ok(())
+}
+
+/// `koshr verify <range>`: the arguments of the range mode.
+pub struct RangeArgs {
+    /// Anything `git rev-list` takes, normally `A..B`.
+    pub range: String,
+    /// The branch the commits are going to (`refs/heads/main`).
+    pub refname: Option<String>,
+    /// Where the policy is read from; defaults to `A` of an `A..B` range.
+    pub policy_ref: Option<String>,
+}
+
+/// `A` of a range of the form `A..B` (not `A...B`), else None.
+fn range_base(range: &str) -> Option<&str> {
+    let (base, tip) = range.split_once("..")?;
+    if base.is_empty() || tip.is_empty() || tip.starts_with('.') {
+        return None;
+    }
+    Some(base)
+}
+
+/// Verifies each commit of `git rev-list --reverse <range>`. Prints one line per refused commit
+/// on `out` (`<full oid> <reason>`), then the count on `err`. Returns 0 when every commit passes,
+/// 1 when any is refused, 2 for a usage or configuration fault. The policy is read from
+/// `policy_ref` (default: `A` of `A..B`), never from the commits being checked.
+pub fn range(
+    git: &Git,
+    verifier: &Verifier,
+    a: &RangeArgs,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let fault = |err: &mut dyn Write, e: &str| {
+        let _ = writeln!(err, "koshr: {e}");
+        let _ = err.flush();
+        2
+    };
+    let policy_ref = a.policy_ref.as_deref().or_else(|| range_base(&a.range));
+    let policy_text = match policy_ref.map(|r| git.file_at(r, Policy::PATH)) {
+        None => None,
+        Some(Ok(text)) => text,
+        Some(Err(e)) => return fault(err, &e),
+    };
+    let policy = match policy_text {
+        None => Ok(None),
+        Some(_) if a.refname.is_none() => {
+            let e = format!(
+                "{} sets a signers policy: pass --ref with the full name of the branch the commits are going to",
+                Policy::PATH
+            );
+            return fault(err, &e);
+        }
+        Some(bytes) => Policy::parse(&String::from_utf8_lossy(&bytes)).map(Some),
+    };
+    let commits = match git.rev_list(&[&a.range]) {
+        Ok(commits) => commits,
+        Err(e) => return fault(err, &e),
+    };
+    let mut refused = 0;
+    for oid in &commits {
+        let reason = match &policy {
+            // A policy that does not parse refuses every commit, as the hook does.
+            Err(e) => Some(e.to_string()),
+            Ok(policy) => {
+                let raw = match git.raw(oid) {
+                    Ok(raw) => raw,
+                    Err(e) => return fault(err, &e),
+                };
+                let refname = a.refname.as_deref();
+                match verifier.verify(oid, ObjectKind::Commit, &raw, refname, policy.as_ref()) {
+                    Verdict::Refused(r) => Some(r.reason.to_string()),
+                    Verdict::Accepted(_) => None,
+                }
+            }
+        };
+        if let Some(reason) = reason {
+            refused += 1;
+            let _ = writeln!(out, "{oid} {reason}");
+        }
+    }
+    let _ = out.flush();
+    let total = commits.len();
+    if refused > 0 {
+        let _ = writeln!(err, "koshr: {refused} of {total} commits refused");
+    } else {
+        let _ = writeln!(err, "koshr: {total} commits verified");
+    }
+    let _ = err.flush();
+    i32::from(refused > 0)
 }

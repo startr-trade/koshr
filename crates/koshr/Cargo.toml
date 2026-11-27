@@ -17,6 +17,10 @@ path = "src/main.rs"
 name = "hook"
 required-features = ["test-resolver"]
 
+[[test]]
+name = "range"
+required-features = ["test-resolver"]
+
 [lints]
 workspace = true
 
