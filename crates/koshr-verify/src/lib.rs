@@ -8,6 +8,8 @@ pub mod object;
 pub mod openpgp;
 pub mod policy;
 pub mod resolver;
+#[cfg(feature = "sigillr")]
+pub mod sigillr;
 pub mod sshsig;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -17,5 +19,7 @@ pub mod verifier;
 pub use object::{ObjectKind, ParseError, RawSignature, SignedObject, split};
 pub use policy::{Policy, PolicyError};
 pub use resolver::{ResolveError, Resolved, Resolver};
+#[cfg(feature = "sigillr")]
+pub use sigillr::SigillrResolver;
 pub use verdict::{Accepted, Reason, Refusal, Verdict};
 pub use verifier::Verifier;

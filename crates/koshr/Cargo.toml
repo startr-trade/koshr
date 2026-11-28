@@ -33,6 +33,9 @@ clap.workspace = true
 koshr-verify = { path = "../koshr-verify" }
 
 [features]
+default = ["sigillr"]
+# The real resolver: SigillrResolver on sigillr-client.
+sigillr = ["koshr-verify/sigillr"]
 # The resolver read from the file KOSHR_TEST_RESOLVER names, for tests that must not reach a
 # network. The release build never enables it.
 test-resolver = ["koshr-verify/testing"]
