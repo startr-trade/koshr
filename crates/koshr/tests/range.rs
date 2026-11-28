@@ -276,19 +276,19 @@ fn action_entrypoint_checks_range() {
         "action.yml is a composite action"
     );
     let install = action
-        .find("action/install.sh")
+        .find("scripts/install.sh")
         .expect("action.yml runs install.sh");
     let entry = action
         .find("action/entrypoint.sh")
         .expect("action.yml runs entrypoint.sh");
     assert!(install < entry, "install.sh must run before entrypoint.sh");
 
-    let script = std::fs::read_to_string(repo_file("action/install.sh")).expect("read install.sh");
+    let script = std::fs::read_to_string(repo_file("scripts/install.sh")).expect("read install.sh");
     let check = script
         .find("checksum mismatch")
         .expect("install.sh checks the checksum");
     let run = script
-        .find("cp \"$tmp/$name/koshr\"")
+        .find("cp \"$tmp/x/$name/koshr\"")
         .expect("install.sh installs koshr");
     assert!(
         check < run,

@@ -1,6 +1,24 @@
 # Installing
 
-With a Rust toolchain installed, install the released crate:
+On Linux and macOS, one line installs the latest release into `~/.koshr/bin`:
+
+```sh
+curl -fsSL https://github.com/startr-trade/koshr/releases/latest/download/install.sh | sh
+```
+
+On Windows, in PowerShell, into `%LOCALAPPDATA%\koshr\bin`:
+
+```powershell
+irm https://github.com/startr-trade/koshr/releases/latest/download/install.ps1 | iex
+```
+
+Both scripts check the archive's SHA-256 against the release's `.sha256` file before they unpack
+anything, and install nothing on a mismatch. Set `KOSHR_VERSION` (or pass `-Version`) for a
+specific release, and `KOSHR_INSTALL_DIR` (or `-InstallDir`) for another folder. They never use
+elevated rights; if the folder is not on your `PATH`, they print the line to add.
+
+With a Rust toolchain installed, you can instead install the released crate. `cargo install koshr`
+needs Rust 1.99 or newer:
 
 ```sh
 cargo install koshr

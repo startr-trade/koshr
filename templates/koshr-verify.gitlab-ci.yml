@@ -19,7 +19,7 @@ koshr-verify:
     - apk add --no-cache git curl
     - test -n "${KOSHR_SIGILLR_URL:-}" || { echo "koshr: set the CI/CD variable KOSHR_SIGILLR_URL"; exit 2; }
     - test -n "${KOSHR_VERSION:-}" || { echo "koshr: set the CI/CD variable KOSHR_VERSION to a koshr release"; exit 2; }
-    - curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/koshr-install.sh "https://raw.githubusercontent.com/startr-trade/koshr/v${KOSHR_VERSION#v}/action/install.sh"
+    - curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/koshr-install.sh "https://raw.githubusercontent.com/startr-trade/koshr/v${KOSHR_VERSION#v}/scripts/install.sh"
     - KOSHR_INSTALL_DIR=/usr/local/bin sh /tmp/koshr-install.sh
   script:
     - |

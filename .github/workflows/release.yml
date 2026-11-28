@@ -281,4 +281,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
             --notes-file "docs/guide/releases/${GITHUB_REF_NAME}.md" \
-            artifacts/*
+            artifacts/* scripts/install.sh scripts/install.ps1
