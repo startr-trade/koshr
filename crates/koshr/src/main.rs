@@ -25,8 +25,16 @@ enum Command {
     /// Verify that pushed commits and tags are signed by keys bound to identities in Sigillr.
     Verify {
         /// Run as git's pre-receive hook: read `<old> <new> <ref>` lines on stdin.
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = ["range", "refname", "policy_ref"])]
         pre_receive: bool,
+        /// Verify each commit of this range (anything `git rev-list` takes, normally `A..B`).
+        range: Option<String>,
+        /// The branch the commits are going to, as a full ref name (`refs/heads/main`).
+        #[arg(long = "ref", value_name = "full ref name")]
+        refname: Option<String>,
+        /// Where the signers policy is read from (default: `A` of an `A..B` range).
+        #[arg(long, value_name = "rev")]
+        policy_ref: Option<String>,
         #[command(flatten)]
         sigillr: config::SigillrFlags,
     },
@@ -60,8 +68,19 @@ fn main() -> ExitCode {
         }
         Some(Command::Verify {
             pre_receive,
+            range,
+            refname,
+            policy_ref,
             sigillr,
         }) => {
+            if let Some(range) = range {
+                let args = verify_cmd::RangeArgs {
+                    range,
+                    refname,
+                    policy_ref,
+                };
+                return ExitCode::from(run_range(&sigillr, &args) as u8);
+            }
             if !pre_receive {
                 let mut cmd = Cli::command();
                 let usage = cmd
@@ -120,4 +139,19 @@ fn run_pre_receive(flags: &config::SigillrFlags) -> i32 {
     let mut input = stdin.lock();
     let mut err = std::io::stderr();
     verify_cmd::pre_receive(&git, &verifier, &mut input, &mut err)
+}
+
+/// A configuration fault exits 2, as a usage fault does.
+fn run_range(flags: &config::SigillrFlags, args: &verify_cmd::RangeArgs) -> i32 {
+    let git = git::Git::new(".");
+    let verifier = match config::instance(flags, &git).and_then(|i| config::resolver(&i)) {
+        Ok(resolver) => koshr_verify::Verifier::new(resolver),
+        Err(e) => {
+            eprintln!("koshr: {e}");
+            return 2;
+        }
+    };
+    let mut out = std::io::stdout();
+    let mut err = std::io::stderr();
+    verify_cmd::range(&git, &verifier, args, &mut out, &mut err)
 }

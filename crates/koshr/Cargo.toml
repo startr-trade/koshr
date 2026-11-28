@@ -18,6 +18,10 @@ name = "hook"
 required-features = ["test-resolver"]
 
 [[test]]
+name = "range"
+required-features = ["test-resolver"]
+
+[[test]]
 name = "merge"
 required-features = ["test-resolver"]
 
