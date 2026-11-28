@@ -42,7 +42,7 @@ fn gitlab_template_runs_verify() {
         "the job runs on pushes to protected branches"
     );
     assert!(
-        text.contains("/action/install.sh"),
+        text.contains("/scripts/install.sh"),
         "the binary comes from the release through install.sh"
     );
     assert!(text.contains("KOSHR_SIGILLR_URL"));

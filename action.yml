@@ -27,7 +27,7 @@ runs:
       env:
         KOSHR_VERSION: ${{ inputs.version || github.action_ref }}
         KOSHR_INSTALL_DIR: ${{ runner.temp }}/koshr/bin
-      run: sh "$GITHUB_ACTION_PATH/action/install.sh"
+      run: sh "$GITHUB_ACTION_PATH/scripts/install.sh"
     - name: koshr verify
       shell: bash
       env:
