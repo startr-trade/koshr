@@ -97,7 +97,9 @@ fn release_workflow_checks_ci_first() {
             );
         } else {
             assert!(
-                !job.body.contains("    if:") || !job.body.contains("inputs.publish"),
+                !job.body
+                    .lines()
+                    .any(|l| l.starts_with("    if:") && l.contains("inputs.publish")),
                 "job `{name}` does not publish but is gated on inputs.publish"
             );
         }
@@ -159,7 +161,8 @@ fn release_attests_build_provenance() {
             && provenance.body.contains("attestations: write")
     );
     for (name, job) in &jobs {
-        if name != "provenance" {
+        // `image` attests the image it pushes, so it holds both too (image.rs checks it).
+        if name != "provenance" && name != "image" {
             assert!(
                 !job.body.contains("id-token: write") && !job.body.contains("attestations: write"),
                 "job `{name}` must not have id-token or attestations write"
@@ -177,7 +180,8 @@ fn release_attests_build_provenance() {
     );
 }
 
-/// Only the two publishing jobs have `contents: write` or the registry token.
+/// Only the two publishing jobs have `contents: write` or the registry token, and only `image`
+/// (the third publishing job) may write packages.
 #[test]
 fn only_publishing_jobs_hold_write_access() {
     let text = read(".github/workflows/release.yml");
@@ -186,6 +190,12 @@ fn only_publishing_jobs_hold_write_access() {
             assert!(
                 !job.body.contains("CARGO_REGISTRY_TOKEN"),
                 "job `{name}` has the registry token"
+            );
+        }
+        if name != "image" {
+            assert!(
+                !job.body.contains("packages: write"),
+                "job `{name}` has packages: write"
             );
         }
         if name != "github-release" {

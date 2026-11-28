@@ -3,24 +3,22 @@
 #
 # Include it from your .gitlab-ci.yml and set two CI/CD variables:
 #   KOSHR_SIGILLR_URL  the Sigillr instance's address (KOSHR_SIGILLR_MIRROR for a mirror)
-#   KOSHR_VERSION      the koshr release to install, e.g. 0.2.0
+#   KOSHR_VERSION      the koshr release whose image runs the job, e.g. 0.2.0
 #
 #   include:
 #     - remote: https://raw.githubusercontent.com/startr-trade/koshr/v<release>/templates/koshr-verify.gitlab-ci.yml
 
 koshr-verify:
-  image: alpine:3.22
+  image:
+    name: ghcr.io/startr-trade/koshr:${KOSHR_VERSION}
+    entrypoint: [""]
   variables:
     GIT_DEPTH: 0
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH
   before_script:
-    - apk add --no-cache git curl
     - test -n "${KOSHR_SIGILLR_URL:-}" || { echo "koshr: set the CI/CD variable KOSHR_SIGILLR_URL"; exit 2; }
-    - test -n "${KOSHR_VERSION:-}" || { echo "koshr: set the CI/CD variable KOSHR_VERSION to a koshr release"; exit 2; }
-    - curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/koshr-install.sh "https://raw.githubusercontent.com/startr-trade/koshr/v${KOSHR_VERSION#v}/scripts/install.sh"
-    - KOSHR_INSTALL_DIR=/usr/local/bin sh /tmp/koshr-install.sh
   script:
     - |
       if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
