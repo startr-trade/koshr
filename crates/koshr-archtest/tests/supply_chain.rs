@@ -19,7 +19,6 @@ fn deny_config_covers_advisories_licences_and_sources() {
     for needle in [
         "[advisories]",
         "yanked = \"deny\"",
-        "ignore = []",
         "[licenses]",
         "confidence-threshold = 0.9",
         "[bans]",
@@ -29,6 +28,18 @@ fn deny_config_covers_advisories_licences_and_sources() {
         "unknown-git = \"deny\"",
     ] {
         assert!(deny.contains(needle), "deny.toml lacks `{needle}`");
+    }
+    // An ignored advisory is allowed only with its written reason.
+    let parsed: toml::Table = read("deny.toml").parse().expect("deny.toml parses");
+    let ignored = parsed["advisories"]["ignore"]
+        .as_array()
+        .expect("advisories.ignore is a list");
+    for entry in ignored {
+        let reason = entry.get("reason").and_then(|r| r.as_str()).unwrap_or("");
+        assert!(
+            entry.get("id").is_some() && reason.len() >= 20,
+            "deny.toml ignores {entry} without a written reason"
+        );
     }
     for l in [
         "MIT",
