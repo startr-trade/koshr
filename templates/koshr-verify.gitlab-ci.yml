@@ -1,0 +1,28 @@
+# koshr verify for GitLab CI: every commit of a merge request, or of a push to a protected branch,
+# must be signed by a key bound to an identity in Sigillr.
+#
+# Include it from your .gitlab-ci.yml and set two CI/CD variables:
+#   KOSHR_SIGILLR_URL  the Sigillr instance's address (KOSHR_SIGILLR_MIRROR for a mirror)
+#   KOSHR_VERSION      the koshr release whose image runs the job, e.g. 0.2.0
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/startr-trade/koshr/v<release>/templates/koshr-verify.gitlab-ci.yml
+
+koshr-verify:
+  image:
+    name: ghcr.io/startr-trade/koshr:${KOSHR_VERSION}
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH
+  before_script:
+    - test -n "${KOSHR_SIGILLR_URL:-}" || { echo "koshr: set the CI/CD variable KOSHR_SIGILLR_URL"; exit 2; }
+  script:
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        koshr verify "$CI_MERGE_REQUEST_DIFF_BASE_SHA..$CI_COMMIT_SHA" --ref "refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+      else
+        koshr verify "$CI_COMMIT_BEFORE_SHA..$CI_COMMIT_SHA" --ref "refs/heads/$CI_COMMIT_BRANCH"
+      fi

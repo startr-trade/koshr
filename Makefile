@@ -15,6 +15,8 @@ SHELL := /bin/bash
 NPROC := $(shell nproc 2>/dev/null || echo 4)
 CARGO_JOBS ?= $(shell n=$$(( $(NPROC) - 2 )); [ $$n -ge 1 ] || n=1; echo $$n)
 TARGETS := x86_64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin
+# Lint and tests build the file-backed test resolver; the release build never does.
+FEATURES := --features koshr/test-resolver
 
 ifeq ($(origin HEAVY),undefined)
 ifeq ($(CI),)
@@ -24,13 +26,14 @@ HEAVY :=
 endif
 endif
 
-.PHONY: help ci fmt lint deny cross test brand actionlint docs no-c
+.PHONY: help ci fmt secrets lint deny cross test brand actionlint docs e2e image no-c
 
 help: ## List the targets.
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
 ci: ## Everything CI runs on Linux plus the cross-target checks, cheapest first (no-c only on a dependency change).
 	@$(MAKE) --no-print-directory fmt
+	@$(MAKE) --no-print-directory secrets
 	@$(MAKE) --no-print-directory lint
 	@$(MAKE) --no-print-directory deny
 	@$(MAKE) --no-print-directory cross
@@ -44,8 +47,13 @@ ci: ## Everything CI runs on Linux plus the cross-target checks, cheapest first 
 fmt: ## cargo fmt --check.
 	cargo fmt --all -- --check
 
+secrets: ## Scan the working tree and history for committed secrets (gitleaks; skipped when not installed).
+	@if command -v gitleaks >/dev/null 2>&1; then \
+		gitleaks git --no-banner --redact --verbose -c .gitleaks.toml .; \
+	else echo "secrets: skipped (gitleaks not installed)"; fi
+
 lint: ## cargo clippy over the workspace, warnings denied.
-	$(HEAVY) cargo clippy --workspace --all-targets --locked -j$(CARGO_JOBS) -- -D warnings
+	$(HEAVY) cargo clippy --workspace --all-targets --locked $(FEATURES) -j$(CARGO_JOBS) -- -D warnings
 
 deny: ## cargo-deny: advisories, licences, bans and sources (needs the advisory database).
 	cargo deny --locked check advisories licenses bans sources
@@ -53,17 +61,17 @@ deny: ## cargo-deny: advisories, licences, bans and sources (needs the advisory 
 cross: ## Clippy over every test for Windows and macOS (compiles, does not link or run).
 	@for t in $(TARGETS); do \
 		echo "== $$t"; \
-		$(HEAVY) cargo clippy --workspace --all-targets --locked -j$(CARGO_JOBS) --target $$t -- -D warnings || exit 1; \
+		$(HEAVY) cargo clippy --workspace --all-targets --locked $(FEATURES) -j$(CARGO_JOBS) --target $$t -- -D warnings || exit 1; \
 	done
 
 NEXTEST := $(shell cargo nextest --version >/dev/null 2>&1 && echo yes)
 
 test: ## Workspace tests (cargo-nextest and doctests when nextest is installed).
 ifeq ($(NEXTEST),yes)
-	$(HEAVY) cargo nextest run --workspace --locked --build-jobs $(CARGO_JOBS) --no-fail-fast
-	$(HEAVY) cargo test --workspace --doc --locked -j$(CARGO_JOBS)
+	$(HEAVY) cargo nextest run --workspace --locked $(FEATURES) --build-jobs $(CARGO_JOBS) --no-fail-fast
+	$(HEAVY) cargo test --workspace --doc --locked $(FEATURES) -j$(CARGO_JOBS)
 else
-	$(HEAVY) cargo test --workspace --locked -j$(CARGO_JOBS) --no-fail-fast
+	$(HEAVY) cargo test --workspace --locked $(FEATURES) -j$(CARGO_JOBS) --no-fail-fast
 endif
 
 brand: ## Brand asset checks (pytest over tests/brand; needs pytest and cairosvg).
@@ -74,6 +82,31 @@ actionlint: ## Lint the workflow files.
 
 docs: ## Build the user guide (mdBook).
 	mdbook build docs/guide
+
+# The pre-receive hook under a real Forgejo container. Needs docker and the musl target; not part
+# of `make ci`. It builds under the compile lock, then runs the container under the docker lock.
+E2E_TARGET := x86_64-unknown-linux-musl
+E2E_BIN = $(abspath $(or $(CARGO_TARGET_DIR),target))/$(E2E_TARGET)/debug/koshr
+HEAVY_DOCKER ?= $(if $(HEAVY),heavy docker)
+
+e2e: ## The verify hook under a Forgejo container (docker and the musl target; not part of ci).
+	$(HEAVY) cargo build --locked -p koshr $(FEATURES) --target $(E2E_TARGET) -j$(CARGO_JOBS)
+	$(HEAVY) cargo test --locked -p koshr $(FEATURES) --test hook --no-run -j$(CARGO_JOBS)
+	KOSHR_E2E_BIN=$(E2E_BIN) $(HEAVY_DOCKER) cargo test --locked -p koshr $(FEATURES) --test hook -- --ignored --exact hook_runs_under_forgejo
+	KOSHR_IMAGE=koshr:e2e $(HEAVY_DOCKER) cargo test --locked -p koshr --test image -- --ignored
+
+# The container image from the release-profile musl binary, as the release's `image` job builds it
+# (the context holds the binary as koshr-amd64). Local build for linux/amd64 only.
+IMAGE ?= koshr:dev
+IMAGE_VERSION = $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+IMAGE_TARGET_DIR = $(abspath $(or $(CARGO_TARGET_DIR),target))
+IMAGE_CTX = $(IMAGE_TARGET_DIR)/image-context
+
+image: ## Build the container image (IMAGE, default koshr:dev) from the musl binary (docker, musl target).
+	$(HEAVY) cargo build --release --locked -p koshr --target $(E2E_TARGET) -j$(CARGO_JOBS)
+	mkdir -p $(IMAGE_CTX)
+	cp $(IMAGE_TARGET_DIR)/$(E2E_TARGET)/release/koshr $(IMAGE_CTX)/koshr-amd64
+	$(HEAVY_DOCKER) docker build --platform linux/amd64 --build-arg VERSION=$(IMAGE_VERSION) -f Containerfile -t $(IMAGE) $(IMAGE_CTX)
 
 # The no-C proof only changes when dependencies or the toolchain do, so `make ci` runs it only
 # when this branch changes those files against BASE (CI also runs it nightly).

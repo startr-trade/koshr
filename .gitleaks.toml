@@ -1,0 +1,12 @@
+# Secret scanning (make secrets). Extends gitleaks' default rules.
+title = "koshr gitleaks config"
+
+[extend]
+useDefault = true
+
+# The verify fixtures hold public keys and signed objects only; no private key is committed.
+# The test that plants a private key generates it at test time in a temp directory, so it has
+# nothing to allow-list here.
+[[allowlists]]
+description = "public keys and signed objects used as verify fixtures"
+paths = ['''crates/koshr-verify/tests/fixtures/''']

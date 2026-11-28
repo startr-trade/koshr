@@ -13,5 +13,29 @@ readme = "../../README.md"
 name = "koshr"
 path = "src/main.rs"
 
+[[test]]
+name = "hook"
+required-features = ["test-resolver"]
+
+[[test]]
+name = "range"
+required-features = ["test-resolver"]
+
+[[test]]
+name = "merge"
+required-features = ["test-resolver"]
+
 [lints]
 workspace = true
+
+[dependencies]
+clap.workspace = true
+koshr-verify = { path = "../koshr-verify" }
+
+[features]
+# The resolver read from the file KOSHR_TEST_RESOLVER names, for tests that must not reach a
+# network. The release build never enables it.
+test-resolver = ["koshr-verify/testing"]
+
+[dev-dependencies]
+ssh-key.workspace = true
