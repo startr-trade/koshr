@@ -86,7 +86,7 @@ include:
 The template adds a job `koshr-verify` with full history (`GIT_DEPTH: 0`). In merge request
 pipelines it checks `$CI_MERGE_REQUEST_DIFF_BASE_SHA..$CI_COMMIT_SHA` for the target branch; on
 pushes to protected branches it checks `$CI_COMMIT_BEFORE_SHA..$CI_COMMIT_SHA` for the pushed
-branch. It installs the binary with the same `install.sh` the GitHub Action uses, so the
+branch. It installs the binary with the same `scripts/install.sh` the GitHub Action uses, so the
 checksum is checked there too.
 
 ## Make the check count

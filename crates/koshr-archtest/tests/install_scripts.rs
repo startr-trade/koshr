@@ -62,3 +62,23 @@ fn release_attaches_install_scripts() {
         "action/install.sh must be removed"
     );
 }
+
+/// R-4. The install page names the same minimum Rust version as `rust-version` in `Cargo.toml`
+/// and gives the one-line install for each system.
+#[test]
+fn install_page_states_minimum_rust() {
+    let manifest: toml::Table = read("Cargo.toml").parse().expect("Cargo.toml parses");
+    let version = manifest["workspace"]["package"]["rust-version"]
+        .as_str()
+        .expect("workspace rust-version");
+    let page = read("docs/guide/installing.md");
+    let want = format!("needs Rust {version} or newer");
+    assert!(
+        page.contains(&want),
+        "docs/guide/installing.md must say `{want}`"
+    );
+    assert!(
+        page.contains("install.sh | sh") && page.contains("install.ps1"),
+        "the page gives the one-line install for each system"
+    );
+}
