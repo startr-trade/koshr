@@ -26,13 +26,14 @@ HEAVY :=
 endif
 endif
 
-.PHONY: help ci fmt lint deny cross test brand actionlint docs e2e no-c
+.PHONY: help ci fmt secrets lint deny cross test brand actionlint docs e2e no-c
 
 help: ## List the targets.
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
 ci: ## Everything CI runs on Linux plus the cross-target checks, cheapest first (no-c only on a dependency change).
 	@$(MAKE) --no-print-directory fmt
+	@$(MAKE) --no-print-directory secrets
 	@$(MAKE) --no-print-directory lint
 	@$(MAKE) --no-print-directory deny
 	@$(MAKE) --no-print-directory cross
@@ -45,6 +46,11 @@ ci: ## Everything CI runs on Linux plus the cross-target checks, cheapest first 
 
 fmt: ## cargo fmt --check.
 	cargo fmt --all -- --check
+
+secrets: ## Scan the working tree and history for committed secrets (gitleaks; skipped when not installed).
+	@if command -v gitleaks >/dev/null 2>&1; then \
+		gitleaks git --no-banner --redact --verbose -c .gitleaks.toml .; \
+	else echo "secrets: skipped (gitleaks not installed)"; fi
 
 lint: ## cargo clippy over the workspace, warnings denied.
 	$(HEAVY) cargo clippy --workspace --all-targets --locked $(FEATURES) -j$(CARGO_JOBS) -- -D warnings

@@ -27,6 +27,21 @@ targets. Before opening a pull request, run what CI runs:
 make ci
 ```
 
+## Secrets
+
+`make secrets` scans the working tree and the whole history with [gitleaks](https://github.com/gitleaks/gitleaks)
+(`.gitleaks.toml` extends its default rules). It is part of `make ci` and of CI's lint job, and it
+is skipped with a message when gitleaks is not installed. Run it before every push, for example as
+a pre-push hook:
+
+```sh
+make secrets
+```
+
+If a secret was committed, treat it as leaked: **rotate** it first (revoke the key or token and
+issue a new one), then rewrite the history to remove it. Rewriting alone is not enough, because
+the old value may already have been copied.
+
 ## Wording: agents and people
 
 koshr's product text is written so that contributors using any agent framework are at home. Keep
