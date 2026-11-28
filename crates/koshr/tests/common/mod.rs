@@ -147,6 +147,27 @@ impl Sandbox {
         dir
     }
 
+    /// A bare repository with no hooks, standing in for a git host.
+    pub fn bare(&self, name: &str) -> PathBuf {
+        self.git(&self.root, &["init", "-q", "--bare", "-b", "main", name]);
+        self.path(name)
+    }
+
+    /// Runs `koshr <args>` in `dir` with the test's own git config and the resolver file.
+    pub fn koshr(&self, dir: &Path, args: &[&str]) -> Output {
+        let mut c = git_cmd(&self.root, dir);
+        c.env("KOSHR_TEST_RESOLVER", self.resolver_file());
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_koshr"));
+        cmd.current_dir(dir);
+        for (k, v) in c.get_envs() {
+            match v {
+                Some(v) => cmd.env(k, v),
+                None => cmd.env_remove(k),
+            };
+        }
+        cmd.args(args).output().expect("koshr runs")
+    }
+
     /// A clone of `server` that signs every commit and tag with `key`.
     pub fn clone(&self, server: &Path, name: &str, key: &Key) -> PathBuf {
         let dir = self.path(name);

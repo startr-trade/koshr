@@ -21,6 +21,10 @@ required-features = ["test-resolver"]
 name = "range"
 required-features = ["test-resolver"]
 
+[[test]]
+name = "merge"
+required-features = ["test-resolver"]
+
 [lints]
 workspace = true
 

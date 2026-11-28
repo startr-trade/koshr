@@ -4,7 +4,7 @@
 //! git's quarantine variables (`GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`) reach
 //! it and the pushed objects are readable before they are accepted.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use koshr_verify::ObjectKind;
@@ -20,16 +20,26 @@ impl Git {
     }
 
     fn output(&self, args: &[&str]) -> Result<Output, String> {
+        Self::output_in(&self.dir, args)
+    }
+
+    fn output_in(dir: &Path, args: &[&str]) -> Result<Output, String> {
         Command::new("git")
             .args(args)
-            .current_dir(&self.dir)
+            .current_dir(dir)
             .output()
             .map_err(|e| format!("cannot run git: {e}"))
     }
 
     /// Runs `git <args>` and returns its stdout; the error carries its stderr.
     pub fn run(&self, args: &[&str]) -> Result<Vec<u8>, String> {
-        let out = self.output(args)?;
+        self.run_in(&self.dir, args)
+    }
+
+    /// Runs `git <args>` in `dir` (a worktree of this repository) and returns its stdout; the
+    /// error carries its stderr.
+    pub fn run_in(&self, dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+        let out = Self::output_in(dir, args)?;
         if out.status.success() {
             Ok(out.stdout)
         } else {
