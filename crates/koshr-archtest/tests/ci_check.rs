@@ -21,8 +21,8 @@ fn script_lines(text: &str, job: &str) -> Vec<String> {
 }
 
 /// R-3: the template's script lines call `koshr verify` with the merge request's range and the
-/// protected push's range; the job runs on both, with full history, and installs the released
-/// binary through install.sh.
+/// protected push's range; the job runs on both, with full history, and runs in the released
+/// koshr image.
 #[test]
 fn gitlab_template_runs_verify() {
     let text = read("templates/koshr-verify.gitlab-ci.yml");
@@ -42,8 +42,12 @@ fn gitlab_template_runs_verify() {
         "the job runs on pushes to protected branches"
     );
     assert!(
-        text.contains("/scripts/install.sh"),
-        "the binary comes from the release through install.sh"
+        text.contains("ghcr.io/startr-trade/koshr:${KOSHR_VERSION}"),
+        "the job runs in the released koshr image"
+    );
+    assert!(
+        !text.contains("install.sh"),
+        "the binary comes from the image, not a download"
     );
     assert!(text.contains("KOSHR_SIGILLR_URL"));
 }

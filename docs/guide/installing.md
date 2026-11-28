@@ -45,6 +45,22 @@ tar -xzf koshr-<version>-<target>.tar.gz
 
 The Linux binaries are static, so they run on any distribution.
 
+## As a container image
+
+Each release also publishes a container image for `linux/amd64` and `linux/arm64`:
+
+```sh
+docker pull ghcr.io/startr-trade/koshr:<version>
+docker run --rm ghcr.io/startr-trade/koshr:<version> --version
+```
+
+`:latest` names the newest release; pin a version in CI. The image holds the same static binary
+as the release archives (scanned for fixable high and critical findings before it is pushed, with
+build provenance attested), on a pinned Alpine with `git` and `ssh-keygen`, which koshr runs. It
+runs as user 10001 with `koshr` as the entrypoint and `/work` as the working directory, so mount a
+repository there: `docker run --rm -v "$PWD:/work" ghcr.io/startr-trade/koshr:<version> verify <range>`.
+To build it locally, run `make image`.
+
 Check the install:
 
 ```sh

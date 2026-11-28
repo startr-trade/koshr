@@ -26,7 +26,7 @@ HEAVY :=
 endif
 endif
 
-.PHONY: help ci fmt lint deny cross test brand actionlint docs e2e no-c
+.PHONY: help ci fmt lint deny cross test brand actionlint docs e2e image no-c
 
 help: ## List the targets.
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -87,6 +87,20 @@ e2e: ## The verify hook under a Forgejo container (docker and the musl target; n
 	$(HEAVY) cargo build --locked -p koshr $(FEATURES) --target $(E2E_TARGET) -j$(CARGO_JOBS)
 	$(HEAVY) cargo test --locked -p koshr $(FEATURES) --test hook --no-run -j$(CARGO_JOBS)
 	KOSHR_E2E_BIN=$(E2E_BIN) $(HEAVY_DOCKER) cargo test --locked -p koshr $(FEATURES) --test hook -- --ignored --exact hook_runs_under_forgejo
+	KOSHR_IMAGE=koshr:e2e $(HEAVY_DOCKER) cargo test --locked -p koshr --test image -- --ignored
+
+# The container image from the release-profile musl binary, as the release's `image` job builds it
+# (the context holds the binary as koshr-amd64). Local build for linux/amd64 only.
+IMAGE ?= koshr:dev
+IMAGE_VERSION = $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+IMAGE_TARGET_DIR = $(abspath $(or $(CARGO_TARGET_DIR),target))
+IMAGE_CTX = $(IMAGE_TARGET_DIR)/image-context
+
+image: ## Build the container image (IMAGE, default koshr:dev) from the musl binary (docker, musl target).
+	$(HEAVY) cargo build --release --locked -p koshr --target $(E2E_TARGET) -j$(CARGO_JOBS)
+	mkdir -p $(IMAGE_CTX)
+	cp $(IMAGE_TARGET_DIR)/$(E2E_TARGET)/release/koshr $(IMAGE_CTX)/koshr-amd64
+	$(HEAVY_DOCKER) docker build --platform linux/amd64 --build-arg VERSION=$(IMAGE_VERSION) -f Containerfile -t $(IMAGE) $(IMAGE_CTX)
 
 # The no-C proof only changes when dependencies or the toolchain do, so `make ci` runs it only
 # when this branch changes those files against BASE (CI also runs it nightly).
