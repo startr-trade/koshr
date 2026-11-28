@@ -264,3 +264,154 @@ fn ci_test_job_installs_actionlint_and_cargo_deny() {
         "ci.yml's test job must install actionlint with the pinned download script before `make test`"
     );
 }
+
+/// Runs `program args` in `dir` and returns whether it exited 0; panics when it cannot start.
+fn run_ok(dir: &std::path::Path, program: &str, args: &[&str]) -> bool {
+    Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap_or_else(|e| panic!("cannot run `{program}`: {e}"))
+        .status
+        .success()
+}
+
+/// Initialises a repository in `dir` holding one commit that adds `file`.
+fn repo_with_one_commit(dir: &std::path::Path, file: &str) {
+    assert!(run_ok(dir, "git", &["init", "-q"]), "init");
+    assert!(run_ok(dir, "git", &["add", file]), "add");
+    assert!(
+        run_ok(
+            dir,
+            "git",
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "-m",
+                "add",
+            ],
+        ),
+        "commit"
+    );
+}
+
+/// Runs the history scan over the repository in `dir` with the project's `.gitleaks.toml`;
+/// returns whether it passed, and its output.
+fn secret_scan(dir: &std::path::Path) -> (bool, String) {
+    let config = repo_root().join(".gitleaks.toml");
+    let out = Command::new("gitleaks")
+        .args([
+            "git",
+            "--no-banner",
+            "--redact",
+            "--verbose",
+            "--no-color",
+            "-c",
+        ])
+        .arg(&config)
+        .arg(".")
+        .current_dir(dir)
+        .output()
+        .expect("run gitleaks");
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.success(), text)
+}
+
+/// Whether `gitleaks` can be started from PATH.
+fn gitleaks_present() -> bool {
+    Command::new("gitleaks")
+        .arg("version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+/// A fresh empty directory under the system temp dir.
+fn tempdir(tag: &str) -> std::path::PathBuf {
+    let p = std::env::temp_dir().join(format!("koshr-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&p);
+    std::fs::create_dir_all(&p).expect("temp dir");
+    p
+}
+
+/// R-2. A temporary repository with the project's `.gitleaks.toml` and one commit adding a freshly
+/// generated SSH private key fails the scan and the report names the file; the same repository
+/// holding only the public key passes. Without `gitleaks` the test is skipped unless
+/// `KOSHR_REQUIRE_GITLEAKS` is set (ci.yml sets it).
+#[test]
+fn secret_scan_flags_a_private_key() {
+    if !gitleaks_present() {
+        assert!(
+            std::env::var_os("KOSHR_REQUIRE_GITLEAKS").is_none(),
+            "gitleaks is not on PATH but KOSHR_REQUIRE_GITLEAKS is set"
+        );
+        eprintln!("secret_scan_flags_a_private_key: skipped (gitleaks not installed)");
+        return;
+    }
+    let tmp = tempdir("secret-scan");
+    // The key is generated now, in a temp dir; no key is ever committed to this repository.
+    assert!(
+        run_ok(
+            &tmp,
+            "ssh-keygen",
+            &[
+                "-q",
+                "-t",
+                "ed25519",
+                "-N",
+                "",
+                "-C",
+                "planted",
+                "-f",
+                "planted_key"
+            ],
+        ),
+        "ssh-keygen"
+    );
+
+    let bad = tmp.join("bad");
+    std::fs::create_dir(&bad).expect("mkdir");
+    std::fs::copy(tmp.join("planted_key"), bad.join("planted_key")).expect("copy private key");
+    repo_with_one_commit(&bad, "planted_key");
+    let (ok, text) = secret_scan(&bad);
+    assert!(!ok, "the scan passed over a committed private key:\n{text}");
+    assert!(
+        text.contains("planted_key"),
+        "report lacks the file:\n{text}"
+    );
+
+    let good = tmp.join("good");
+    std::fs::create_dir(&good).expect("mkdir");
+    std::fs::copy(tmp.join("planted_key.pub"), good.join("planted_key.pub")).expect("copy pub");
+    repo_with_one_commit(&good, "planted_key.pub");
+    let (ok, text) = secret_scan(&good);
+    assert!(ok, "the scan failed over a public key:\n{text}");
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// R-3. CONTRIBUTING.md has a "Secrets" section naming `make secrets` and saying to rotate.
+#[test]
+fn contributing_describes_secret_scan() {
+    let text = read("CONTRIBUTING.md");
+    let section = text
+        .split("\n## ")
+        .find(|s| s.starts_with("Secrets"))
+        .expect("CONTRIBUTING.md has a `## Secrets` section");
+    assert!(
+        section.contains("make secrets"),
+        "the Secrets section must name `make secrets`"
+    );
+    assert!(
+        section.contains("rotate"),
+        "the Secrets section must say to rotate a committed secret"
+    );
+}
