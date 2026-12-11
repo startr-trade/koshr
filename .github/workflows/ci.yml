@@ -57,6 +57,8 @@ jobs:
         run: make lint
       - name: make deny
         run: make deny
+      - name: make package
+        run: make package
       - name: make cross
         run: make cross
       # The download script is pinned to a commit; it fetches the checksummed 1.7.12 release.

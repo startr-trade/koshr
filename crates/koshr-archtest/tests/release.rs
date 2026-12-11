@@ -82,7 +82,9 @@ fn release_workflow_checks_ci_first() {
     }
     let mut publishing = 0;
     for (name, job) in &jobs {
-        let publishes = job.body.contains("cargo publish -p koshr --locked\n")
+        let publishes = job
+            .body
+            .contains("cargo publish -p koshr-verify -p koshr --locked\n")
             || job.body.contains("gh release create");
         if publishes {
             publishing += 1;
@@ -112,7 +114,7 @@ fn release_workflow_checks_ci_first() {
         jobs.get("publish-crates")
             .expect("no publish-crates job")
             .body
-            .contains("cargo publish -p koshr --locked --dry-run"),
+            .contains("cargo publish -p koshr-verify -p koshr --locked --dry-run"),
         "publish-crates does not run cargo publish --dry-run first"
     );
 }
@@ -318,4 +320,88 @@ fn no_path_or_git_dependency_in_release() {
             );
         }
     }
+}
+
+/// The workspace version, from `[workspace.package]`.
+fn workspace_version(manifest: &str) -> String {
+    manifest
+        .lines()
+        .skip_while(|l| l.trim() != "[workspace.package]")
+        .find_map(|l| l.trim().strip_prefix("version = \""))
+        .and_then(|v| v.strip_suffix('"'))
+        .expect("[workspace.package] has a version")
+        .to_string()
+}
+
+/// DEF-002 R-1: `make package` packages both crates for crates.io, locked, as a dry run, and
+/// `make ci` runs it.
+#[test]
+fn package_dry_run_publishes_koshr_verify_and_koshr() {
+    let makefile = read("Makefile");
+    let recipe: Vec<&str> = makefile
+        .lines()
+        .skip_while(|l| !l.starts_with("package:"))
+        .skip(1)
+        .take_while(|l| l.starts_with('\t'))
+        .collect();
+    assert!(
+        recipe
+            .iter()
+            .any(|l| l.contains("cargo publish -p koshr-verify -p koshr --locked --dry-run")),
+        "make package must dry-run the publish of koshr-verify and koshr: {recipe:?}"
+    );
+    let ci: Vec<&str> = makefile
+        .lines()
+        .skip_while(|l| !l.starts_with("ci:"))
+        .skip(1)
+        .take_while(|l| l.starts_with('\t'))
+        .collect();
+    assert!(
+        ci.iter().any(|l| l.trim_end().ends_with(" package")),
+        "make ci must run make package"
+    );
+    let verify = read("crates/koshr-verify/Cargo.toml");
+    assert!(
+        !verify.contains("publish = false"),
+        "koshr-verify must be publishable"
+    );
+}
+
+/// DEF-002 R-2: the release publishes koshr-verify with koshr, after the same dry run.
+#[test]
+fn release_publishes_koshr_verify_with_koshr() {
+    let text = read(".github/workflows/release.yml");
+    let job = &jobs(&text)["publish-crates"].body;
+    assert!(
+        job.contains("cargo publish -p koshr-verify -p koshr --locked --dry-run"),
+        "the dry run must cover both crates"
+    );
+    assert!(
+        job.lines()
+            .any(|l| l.trim() == "run: cargo publish -p koshr-verify -p koshr --locked"),
+        "the publish must cover both crates"
+    );
+}
+
+/// DEF-002 R-3: koshr requires exactly the koshr-verify of its own release.
+#[test]
+fn koshr_requires_its_own_koshr_verify_version() {
+    let root = read("Cargo.toml");
+    let version = workspace_version(&root);
+    let line = root
+        .lines()
+        .find(|l| l.starts_with("koshr-verify = "))
+        .expect("[workspace.dependencies] names koshr-verify");
+    assert!(
+        line.contains("path = \"crates/koshr-verify\"")
+            && line.contains(&format!("version = \"={version}\"")),
+        "koshr-verify must be required at exactly ={version}: {line}"
+    );
+    let koshr = read("crates/koshr/Cargo.toml");
+    assert!(
+        koshr
+            .lines()
+            .any(|l| l.trim() == "koshr-verify = { workspace = true }"),
+        "crates/koshr must take koshr-verify from the workspace"
+    );
 }

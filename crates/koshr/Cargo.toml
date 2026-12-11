@@ -30,7 +30,7 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
-koshr-verify = { path = "../koshr-verify" }
+koshr-verify = { workspace = true }
 
 [features]
 default = ["sigillr"]
