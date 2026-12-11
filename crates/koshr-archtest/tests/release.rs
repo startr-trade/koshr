@@ -255,3 +255,67 @@ fn release_build_has_no_test_resolver() {
         "release.yml must not name the test-resolver feature"
     );
 }
+
+/// FTR-002 T7: crates.io refuses a crate whose dependencies are not on crates.io, and the public
+/// repository names only published crates. No manifest may hold a `git =` dependency, nor a
+/// `path =` dependency that leaves the workspace's own `crates/` folder.
+#[test]
+fn no_path_or_git_dependency_in_release() {
+    let root = koshr_archtest::repo_root();
+    let mut manifests = vec!["Cargo.toml".to_string()];
+    for entry in std::fs::read_dir(root.join("crates")).expect("crates/ is readable") {
+        let entry = entry.expect("a crates/ entry");
+        if entry.path().join("Cargo.toml").is_file() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            manifests.push(format!("crates/{name}/Cargo.toml"));
+        }
+    }
+    for rel in &manifests {
+        let text = read(rel);
+        // The folder the manifest sits in, `/`-separated, relative to the root ("" for the root).
+        let base: Vec<&str> = rel
+            .split('/')
+            .rev()
+            .skip(1)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        for (n, line) in text.lines().enumerate() {
+            let line = line.split('#').next().unwrap_or("");
+            assert!(
+                !line.contains("git ="),
+                "{rel}:{}: a git dependency cannot be published",
+                n + 1
+            );
+            let Some(at) = line.find("path = \"") else {
+                continue;
+            };
+            // `[[bin]] path = "src/main.rs"` names a file, not a dependency.
+            if !line.contains('{') {
+                continue;
+            }
+            let value = &line[at + 8..];
+            let value = &value[..value.find('"').expect("a closed path string")];
+            let mut parts: Vec<&str> = base.clone();
+            for part in value.split('/') {
+                match part {
+                    "." | "" => {}
+                    ".." => {
+                        assert!(
+                            parts.pop().is_some(),
+                            "{rel}:{}: {value} leaves the repository",
+                            n + 1
+                        );
+                    }
+                    p => parts.push(p),
+                }
+            }
+            assert!(
+                parts.first() == Some(&"crates") && parts.len() >= 2,
+                "{rel}:{}: the path dependency {value} is outside crates/",
+                n + 1
+            );
+        }
+    }
+}
