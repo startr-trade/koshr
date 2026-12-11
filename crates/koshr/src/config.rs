@@ -88,7 +88,8 @@ fn check_pin(pin: &str) -> Result<(), String> {
 }
 
 /// With feature `test-resolver` and KOSHR_TEST_RESOLVER=<file> set: koshr_verify::testing::FileResolver.
-/// Otherwise with feature `sigillr`: SigillrResolver. With neither: Err("this build has no Sigillr client").
+/// Otherwise with feature `sigillr` (a default feature): SigillrResolver, online or from the
+/// mirror. With neither (a `--no-default-features` build): Err("this build has no Sigillr client").
 pub fn resolver(i: &Instance) -> Result<Arc<dyn koshr_verify::Resolver>, String> {
     let _ = i;
     #[cfg(feature = "test-resolver")]
@@ -98,6 +99,15 @@ pub fn resolver(i: &Instance) -> Result<Arc<dyn koshr_verify::Resolver>, String>
             .map_err(|e| format!("cannot read the test resolver {}: {e}", path.display()))?;
         return Ok(Arc::new(map));
     }
+    #[cfg(feature = "sigillr")]
+    {
+        let r = match &i.mirror {
+            Some(m) => koshr_verify::SigillrResolver::mirror(&i.url, m, &i.pins),
+            None => koshr_verify::SigillrResolver::online(&i.url, &i.pins),
+        }?;
+        Ok(Arc::new(r))
+    }
+    #[cfg(not(feature = "sigillr"))]
     Err("this build has no Sigillr client".to_owned())
 }
 

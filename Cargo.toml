@@ -20,4 +20,8 @@ serde = { version = "1.0.229", features = ["derive"] }
 pgp = { version = "0.21.1", default-features = false }
 serde_json = "1.0.154"
 sha2 = "0.10.9"
+# Sigillr's client, published with Sigillr v0.2.0 (FTR-002 T7).
+sigillr-client = "0.2.0"
+# The client's timestamps, written as RFC 3339 (already in sigillr-client's tree).
+time = { version = "0.3.47", default-features = false, features = ["formatting"] }
 ssh-key = { version = "0.6.7", default-features = false, features = ["ed25519", "p256", "p384", "p521", "rsa", "std"] }
