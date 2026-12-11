@@ -26,7 +26,7 @@ HEAVY :=
 endif
 endif
 
-.PHONY: help ci fmt secrets lint deny cross test brand actionlint docs e2e image no-c
+.PHONY: help ci fmt secrets lint deny cross test brand actionlint docs e2e e2e-sigillr image no-c
 
 help: ## List the targets.
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -94,6 +94,13 @@ e2e: ## The verify hook under a Forgejo container (docker and the musl target; n
 	$(HEAVY) cargo test --locked -p koshr $(FEATURES) --test hook --no-run -j$(CARGO_JOBS)
 	KOSHR_E2E_BIN=$(E2E_BIN) $(HEAVY_DOCKER) cargo test --locked -p koshr $(FEATURES) --test hook -- --ignored --exact hook_runs_under_forgejo
 	KOSHR_IMAGE=koshr:e2e $(HEAVY_DOCKER) cargo test --locked -p koshr --test image -- --ignored
+
+# The verify hook against a local Sigillr from Sigillr's quickstart (MNT-003): one push signed by a
+# bound key accepted, one signed by an unbound key refused. Needs docker and a Sigillr checkout
+# (SIGILLR_REPO, default ../sigillr); not part of ci.
+e2e-sigillr: ## The verify hook against a local Sigillr (docker and a Sigillr checkout; not part of ci).
+	$(HEAVY) cargo build --locked -p koshr -j$(CARGO_JOBS)
+	$(HEAVY_DOCKER) scripts/e2e-sigillr.sh $(abspath $(or $(CARGO_TARGET_DIR),target))/debug/koshr
 
 # The container image from the release-profile musl binary, as the release's `image` job builds it
 # (the context holds the binary as koshr-amd64). Local build for linux/amd64 only.
