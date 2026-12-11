@@ -26,7 +26,7 @@ HEAVY :=
 endif
 endif
 
-.PHONY: help ci fmt secrets lint deny cross test brand actionlint docs e2e e2e-sigillr image no-c
+.PHONY: help ci fmt secrets lint deny package cross test brand actionlint docs e2e e2e-sigillr image no-c
 
 help: ## List the targets.
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -36,6 +36,7 @@ ci: ## Everything CI runs on Linux plus the cross-target checks, cheapest first 
 	@$(MAKE) --no-print-directory secrets
 	@$(MAKE) --no-print-directory lint
 	@$(MAKE) --no-print-directory deny
+	@$(MAKE) --no-print-directory package
 	@$(MAKE) --no-print-directory cross
 	@$(MAKE) --no-print-directory test
 	@if [ -d tests/brand ] && python3 -c "import pytest, cairosvg" >/dev/null 2>&1; then $(MAKE) --no-print-directory brand; \
@@ -57,6 +58,9 @@ lint: ## cargo clippy over the workspace, warnings denied.
 
 deny: ## cargo-deny: advisories, licences, bans and sources (needs the advisory database).
 	cargo deny --locked check advisories licenses bans sources
+
+package: ## Package koshr-verify and koshr as crates.io would publish them (dry run, no rebuild; DEF-002).
+	cargo publish -p koshr-verify -p koshr --locked --dry-run --no-verify
 
 cross: ## Clippy over every test for Windows and macOS (compiles, does not link or run).
 	@for t in $(TARGETS); do \

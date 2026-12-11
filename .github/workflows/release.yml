@@ -336,11 +336,11 @@ jobs:
       - name: rustup show
         run: rustup show
       - name: cargo publish --dry-run
-        run: cargo publish -p koshr --locked --dry-run
+        run: cargo publish -p koshr-verify -p koshr --locked --dry-run
       - name: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish -p koshr --locked
+        run: cargo publish -p koshr-verify -p koshr --locked
 
   # The notes kanbanr drafted, never a commit list. Only on a tag push or `publish`.
   github-release:
