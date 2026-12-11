@@ -82,7 +82,9 @@ fn release_workflow_checks_ci_first() {
     }
     let mut publishing = 0;
     for (name, job) in &jobs {
-        let publishes = job.body.contains("cargo publish -p koshr --locked\n")
+        let publishes = job
+            .body
+            .contains("cargo publish -p koshr-verify -p koshr --locked\n")
             || job.body.contains("gh release create");
         if publishes {
             publishing += 1;
@@ -112,7 +114,7 @@ fn release_workflow_checks_ci_first() {
         jobs.get("publish-crates")
             .expect("no publish-crates job")
             .body
-            .contains("cargo publish -p koshr --locked --dry-run"),
+            .contains("cargo publish -p koshr-verify -p koshr --locked --dry-run"),
         "publish-crates does not run cargo publish --dry-run first"
     );
 }
