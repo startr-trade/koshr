@@ -8,6 +8,8 @@ yanked = "deny"
 ignore = [
     { id = "RUSTSEC-2023-0071", reason = "rsa timing leak on secret-key use; koshr verifies with public keys only" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint timing leak on secret values; koshr verifies with public keys only" },
+    # Decided on 11 Dec 2026 (DEF-002). The fix is curve25519-dalek 5.1, which ed25519-dalek 2.x does not accept.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek AVX-512 backend bug; 4.x selects it only on nightly, koshr builds on stable 1.99" },
 ]
 
 [licenses]
