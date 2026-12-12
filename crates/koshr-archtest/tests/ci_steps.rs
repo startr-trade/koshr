@@ -346,12 +346,12 @@ fn tempdir(tag: &str) -> std::path::PathBuf {
 /// R-2. A temporary repository with the project's `.gitleaks.toml` and one commit adding a freshly
 /// generated SSH private key fails the scan and the report names the file; the same repository
 /// holding only the public key passes. Without `gitleaks` the test is skipped unless
-/// `KOSHR_REQUIRE_GITLEAKS` is set (ci.yml sets it).
+/// `KOSHR_REQUIRE_GITLEAKS` has a value (ci.yml gives it one on Linux and leaves it empty elsewhere).
 #[test]
 fn secret_scan_flags_a_private_key() {
     if !gitleaks_present() {
         assert!(
-            std::env::var_os("KOSHR_REQUIRE_GITLEAKS").is_none(),
+            std::env::var_os("KOSHR_REQUIRE_GITLEAKS").is_none_or(|v| v.is_empty()),
             "gitleaks is not on PATH but KOSHR_REQUIRE_GITLEAKS is set"
         );
         eprintln!("secret_scan_flags_a_private_key: skipped (gitleaks not installed)");
