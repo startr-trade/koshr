@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "koshr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "koshr-verify",
@@ -1110,14 +1110,14 @@ dependencies = [
 
 [[package]]
 name = "koshr-archtest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "toml",
 ]
 
 [[package]]
 name = "koshr-verify"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "koshr-verify",
  "pgp",
