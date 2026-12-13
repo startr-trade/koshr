@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Fixed
+
+- The container image was not published for v0.2.0: its base stage now takes the Alpine branch's security fixes, so the release scan passes and the image is pushed (DEF-004)
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
